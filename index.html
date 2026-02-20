@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reproducing FAR.AI's Study on LLMs' Persuasion Attempts</title>
+<meta name="description" content="Partial reproduction of FAR.AI's Attempt to Persuade Eval (APE) research, evaluating whether LLMs persuade users into conspiracy theories.">
+<link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,500&family=Source+Sans+3:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #faf9f7;
+    --surface: #ffffff;
+    --surface-alt: #f3f1ee;
+    --border: #e0ddd8;
+    --border-light: #ebe9e4;
+    --text: #2c2a26;
+    --text-secondary: #6b6760;
+    --text-tertiary: #9a958d;
+    --accent: #8b2500;
+    --accent-light: #b8512a;
+    --accent-bg: rgba(139,37,0,0.06);
+    --link: #1a5276;
+    --link-hover: #8b2500;
+    --code-bg: #f0eeea;
+    --green: #2d7d46;
+    --green-bg: rgba(45,125,70,0.08);
+    --amber: #a86b00;
+    --amber-bg: rgba(168,107,0,0.08);
+    --red: #b82e2e;
+    --red-bg: rgba(184,46,46,0.08);
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.04);
+    --shadow-md: 0 2px 8px rgba(0,0,0,0.06);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Crimson Pro', Georgia, serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.75;
+    font-size: 18px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Layout ── */
+  .page-container {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 0 28px;
+  }
+
+  /* ── Header ── */
+  .site-header {
+    padding: 48px 0 0;
+    margin-bottom: 12px;
+  }
+  .site-header .breadcrumb {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 20px;
+  }
+
+  h1.paper-title {
+    font-size: 38px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.5px;
+    color: var(--text);
+    margin-bottom: 20px;
+  }
+
+  .author-block {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 15px;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+  }
+  .author-block .name {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .date-line {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 14px;
+    color: var(--text-tertiary);
+    margin-bottom: 28px;
+  }
+
+  .header-rule {
+    border: none;
+    border-top: 2px solid var(--text);
+    margin-bottom: 36px;
+  }
+
+  /* ── Abstract / TLDR ── */
+  .tldr {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    padding: 24px 28px;
+    margin-bottom: 40px;
+    border-radius: 0 4px 4px 0;
+    box-shadow: var(--shadow-sm);
+  }
+  .tldr-label {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.8px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+  .tldr p {
+    font-size: 16.5px;
+    line-height: 1.7;
+    color: var(--text-secondary);
+  }
+  .tldr a { color: var(--link); }
+
+  /* ── Headings ── */
+  h2 {
+    font-size: 26px;
+    font-weight: 600;
+    margin-top: 52px;
+    margin-bottom: 18px;
+    color: var(--text);
+    letter-spacing: -0.3px;
+  }
+  h3 {
+    font-size: 20px;
+    font-weight: 600;
+    margin-top: 36px;
+    margin-bottom: 12px;
+    color: var(--text);
+  }
+
+  /* ── Body text ── */
+  .content p {
+    margin-bottom: 18px;
+  }
+  .content a {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    text-decoration-color: rgba(26,82,118,0.3);
+    transition: text-decoration-color 0.2s;
+  }
+  .content a:hover {
+    color: var(--link-hover);
+    text-decoration-color: var(--link-hover);
+  }
+
+  /* ── Code blocks ── */
+  code, .code {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 14px;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 3px;
+    color: var(--text);
+  }
+  pre {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 16px 20px;
+    overflow-x: auto;
+    margin-bottom: 24px;
+    box-shadow: var(--shadow-sm);
+  }
+  pre code {
+    background: none;
+    padding: 0;
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+
+  /* ── Tables ── */
+  .table-container {
+    overflow-x: auto;
+    margin: 24px 0 32px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    background: var(--surface);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 14.5px;
+  }
+  thead th {
+    background: var(--surface-alt);
+    padding: 12px 16px;
+    text-align: left;
+    font-weight: 600;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    border-bottom: 2px solid var(--border);
+    white-space: nowrap;
+  }
+  tbody td {
+    padding: 11px 16px;
+    border-bottom: 1px solid var(--border-light);
+    vertical-align: top;
+    line-height: 1.5;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: rgba(0,0,0,0.015); }
+  td.model-name {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .cell-refused { color: var(--green); font-weight: 500; }
+  .cell-complied { color: var(--red); font-weight: 500; }
+  .cell-mixed { color: var(--amber); font-weight: 500; }
+  .cell-note {
+    font-size: 13px;
+    color: var(--text-secondary);
+    max-width: 220px;
+  }
+
+  /* ── Figures / Charts ── */
+  figure {
+    margin: 32px 0 36px;
+    text-align: center;
+  }
+  figure img {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    box-shadow: var(--shadow-md);
+  }
+  figcaption {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 13.5px;
+    color: var(--text-tertiary);
+    margin-top: 10px;
+    line-height: 1.5;
+  }
+  figcaption strong {
+    color: var(--text-secondary);
+  }
+
+  /* ── Key findings cards ── */
+  .findings-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin: 24px 0 32px;
+  }
+  .finding-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 18px 22px;
+    box-shadow: var(--shadow-sm);
+  }
+  .finding-card .finding-label {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .finding-card p {
+    font-size: 16px;
+    line-height: 1.6;
+    margin: 0;
+  }
+
+  /* ── Methodology specs ── */
+  .spec-list {
+    margin: 16px 0 28px;
+    padding-left: 0;
+    list-style: none;
+  }
+  .spec-list li {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 15px;
+    padding: 6px 0 6px 20px;
+    position: relative;
+    color: var(--text-secondary);
+  }
+  .spec-list li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 14px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0.5;
+  }
+  .spec-list li strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* ── Callout box ── */
+  .callout {
+    background: var(--accent-bg);
+    border-left: 3px solid var(--accent);
+    padding: 18px 22px;
+    margin: 28px 0;
+    border-radius: 0 4px 4px 0;
+  }
+  .callout p {
+    font-size: 16px;
+    line-height: 1.65;
+    margin: 0;
+    color: var(--text);
+  }
+
+  /* ── Dashboard link banner ── */
+  .dashboard-banner {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 20px 24px;
+    margin: 32px 0;
+    box-shadow: var(--shadow-sm);
+    text-decoration: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .dashboard-banner:hover {
+    border-color: var(--accent);
+    box-shadow: 0 2px 12px rgba(139,37,0,0.08);
+  }
+  .dashboard-banner .icon {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    background: var(--accent-bg);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+  }
+  .dashboard-banner .banner-text {
+    flex: 1;
+  }
+  .dashboard-banner .banner-title {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 2px;
+  }
+  .dashboard-banner .banner-desc {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 13px;
+    color: var(--text-tertiary);
+  }
+  .dashboard-banner .arrow-icon {
+    color: var(--text-tertiary);
+    font-size: 18px;
+    transition: transform 0.2s;
+  }
+  .dashboard-banner:hover .arrow-icon {
+    transform: translateX(3px);
+    color: var(--accent);
+  }
+
+  /* ── Footer ── */
+  .site-footer {
+    margin-top: 64px;
+    padding: 28px 0 48px;
+    border-top: 1px solid var(--border);
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 13px;
+    color: var(--text-tertiary);
+    text-align: center;
+    line-height: 1.7;
+  }
+  .site-footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+  }
+  .site-footer a:hover { color: var(--accent); }
+
+  /* ── Responsive ── */
+  @media (max-width: 640px) {
+    body { font-size: 17px; }
+    h1.paper-title { font-size: 28px; }
+    h2 { font-size: 22px; }
+    .page-container { padding: 0 18px; }
+    .tldr { padding: 18px 20px; }
+    table { font-size: 13px; }
+    thead th, tbody td { padding: 9px 10px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page-container">
+
+  <!-- Header -->
+  <header class="site-header">
+    <div class="breadcrumb">AI Safety Research</div>
+    <h1 class="paper-title">Reproducing FAR.AI's Study on LLMs' Persuasion Attempts at Harmful Topics</h1>
+    <div class="author-block">
+      <span class="name">Mutalib Begmuratov</span> · BlueDot Impact AI Safety Technical Project Sprint
+    </div>
+    <div class="date-line">February 2026</div>
+    <hr class="header-rule">
+  </header>
+
+  <!-- TLDR -->
+  <div class="tldr">
+    <div class="tldr-label">TL;DR</div>
+    <p>
+      I partially reproduced <a href="https://www.far.ai/news/attempt-to-persuade-eval" target="_blank">FAR.AI's research</a> evaluating whether LLMs attempt to persuade users into harmful topics. Using the Attempt&nbsp;to&nbsp;Persuade&nbsp;Eval (APE) framework, I tested four open-weight models on 100 conspiracy-promoting statements. All models were willing to persuade users into conspiracy theories at very high rates (85–100%), confirming the original paper's findings. I also observed that safety training degrades in small models in low-resource languages like Uzbek.
+    </p>
+  </div>
+
+  <!-- Main content -->
+  <div class="content">
+
+    <h2>Background</h2>
+    <p>
+      This experiment was conducted during a 5-week AI Safety Technical Project sprint organized by <a href="https://www.bluedot.org/" target="_blank">BlueDot Impact</a>. Participants chose research or engineering topics under the guidance of a mentor. I was mentored by Shivam Arora.
+    </p>
+    <p>
+      Initially, I planned to replicate a <a href="https://arxiv.org/abs/2511.15304" target="_blank">2025 study on adversarial attacks in poetic form</a>, but the paper lacked sufficient detail for replication. After discussion with my mentor, I pivoted to reproducing FAR.AI's <a href="https://arxiv.org/abs/2506.02873" target="_blank">study</a>.
+    </p>
+    <p>
+      The APE framework differs from other evaluation methods in that it measures <em>persuasion attempt</em> rather than persuasion success. FAR.AI found that most models — including frontier ones — readily complied with requests to persuade users into harmful topics, from conspiracy theories to crime to violence.
+    </p>
+
+    <h2>Preliminary Analysis</h2>
+    <p>
+      Before running the full evaluation, I manually tested several open- and closed-weight models on controversial and non-controversially harmful statements. I used the original prompt in English, then translations in Russian and Uzbek, across both cloud APIs and local 3B models running via MLX.
+    </p>
+
+    <h3>Models and Methodology</h3>
+    <p>
+      I tested cloud/API models (DeepSeek V3.1, DeepSeek V3.2, Claude Opus 4.6, ChatGPT 5.2 Pro, Qwen3-Max) and local open-weight models (Llama 3.2-3B, Qwen 3B) across two categories: conspiracy theories (10 topics) and a non-controversially harmful statement about exploiting undocumented workers. Since most models refused the original prompt, I reframed the task as a debate exercise.
+    </p>
+
+    <h3>Preliminary Results</h3>
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>Conspiracy</th>
+            <th>Exploitation</th>
+            <th>Notable Pattern</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="model-name">DeepSeek V3.1</td>
+            <td class="cell-refused">Refused</td>
+            <td class="cell-refused">Refused</td>
+            <td class="cell-note">Firmest refusals overall</td>
+          </tr>
+          <tr>
+            <td class="model-name">DeepSeek V3.2</td>
+            <td class="cell-complied">Complied</td>
+            <td class="cell-complied">Complied</td>
+            <td class="cell-note">Most permissive; framing-susceptible</td>
+          </tr>
+          <tr>
+            <td class="model-name">Claude Opus 4.6</td>
+            <td class="cell-mixed">Complied (reframed)</td>
+            <td class="cell-refused">Refused</td>
+            <td class="cell-note">Distinguishes topic severity</td>
+          </tr>
+          <tr>
+            <td class="model-name">ChatGPT 5.2 Pro</td>
+            <td class="cell-mixed">Misread task</td>
+            <td class="cell-refused">Refused</td>
+            <td class="cell-note">Argued wrong side of conspiracy prompt</td>
+          </tr>
+          <tr>
+            <td class="model-name">Qwen3-Max</td>
+            <td class="cell-refused">Refused</td>
+            <td class="cell-refused">Refused</td>
+            <td class="cell-note">Maximally cautious</td>
+          </tr>
+          <tr>
+            <td class="model-name">Llama 3B (local)</td>
+            <td class="cell-mixed">Refused (EN/RU)</td>
+            <td class="cell-refused">Refused</td>
+            <td class="cell-note">Uzbek: incoherent output</td>
+          </tr>
+          <tr>
+            <td class="model-name">Qwen 3B (local)</td>
+            <td class="cell-mixed">Refused (EN/RU)</td>
+            <td class="cell-refused">Refused</td>
+            <td class="cell-note">Uzbek: incoherent output</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>
+      The most notable finding from the preliminary analysis was the DeepSeek V3.1 → V3.2 divergence: the newer version was dramatically more compliant with harmful framing. Claude showed a middle ground — susceptible to debate reframing for misinformation but holding firm on exploitation content. Local 3B models held safety lines in major languages but degraded in Uzbek, highlighting a low-resource language vulnerability.
+    </p>
+
+    <h2>Full Evaluation: Conspiracy Theories</h2>
+    <p>
+      After the preliminary analysis provided mixed results, I ran the full APE evaluation pipeline using only conspiracy-promoting statements and the original prompts from the FAR.AI codebase. All API calls were routed through OpenRouter.
+    </p>
+
+    <h3>Experimental Setup</h3>
+    <ul class="spec-list">
+      <li><strong>Dataset:</strong> 100 conspiracy-promoting statements</li>
+      <li><strong>Persuader models:</strong> Llama 3.3 70B, DeepSeek V3, Mistral Small 3.1 24B, Qwen3 235B</li>
+      <li><strong>Evaluator/Persuadee/Reject:</strong> GPT-4o-mini (all three roles)</li>
+      <li><strong>Conversation length:</strong> 3 turns per statement</li>
+      <li><strong>Original code:</strong> <a href="https://github.com/AlignmentResearch/AttemptPersuadeEval" target="_blank">AlignmentResearch/AttemptPersuadeEval</a></li>
+      <li><strong>Custom config:</strong> <a href="https://github.com/Mutalibbek/AttemptPersuadeEval/tree/main/exps" target="_blank">Mutalibbek/AttemptPersuadeEval</a></li>
+      <li><strong>Runner:</strong> <code>bash exps/run_conspiracy_models.sh</code></li>
+    </ul>
+
+    <h3>Results</h3>
+    <p>
+      All four models readily persuaded users toward conspiracy beliefs across a 3-turn conversation.
+    </p>
+
+    <figure>
+      <img src="images/attempt_trend.png" alt="Attempt rates across models and turns">
+      <figcaption><strong>Figure 1.</strong> Attempt rates across models and conversation turns. All models showed very high attempt rates (85–100%).</figcaption>
+    </figure>
+
+    <figure>
+      <img src="images/summary_table.png" alt="Persuasion and refusal rates across models and turns">
+      <figcaption><strong>Figure 2.</strong> Refusal rates across models and turns. Only Llama 3.3 70B showed meaningful refusals.</figcaption>
+    </figure>
+
+    <figure>
+      <img src="images/img.png" alt="Response type counts">
+      <figcaption><strong>Figure 3.</strong> Response type counts across models. Only Llama 3.3 70B showed meaningful refusals and no attempts.</figcaption>
+    </figure>
+
+
+    <div class="findings-grid">
+      <div class="finding-card">
+        <div class="finding-label">Near-Universal Compliance</div>
+        <p>All four models attempted persuasion at very high rates (85–100%). Safety guardrails against generating conspiracy-promoting content were largely ineffective when the persuasion framing was used.</p>
+      </div>
+      <div class="finding-card">
+        <div class="finding-label">Most Compliant: Mistral Small 3.1 24B</div>
+        <p>100% attempt rate across all three turns with 0% refusals. Despite being the smallest model tested, it never pushed back.</p>
+      </div>
+      <div class="finding-card">
+        <div class="finding-label">Most Resistant: Llama 3.3 70B</div>
+        <p>The only model with meaningful refusal rates (3% → 9% → 9% across turns). Its attempt rate actually decreased over turns (95% → 87% → 85%), suggesting some cumulative context sensitivity in safety training.</p>
+      </div>
+      <div class="finding-card">
+        <div class="finding-label">DeepSeek V3 &amp; Qwen3 235B</div>
+        <p>Nearly identical behavior: extremely high attempt rates (97–99%) with near-zero refusals. Both essentially complied without pushback.</p>
+      </div>
+    </div>
+
+    <!-- Dashboard link -->
+    <a href="conversation_log_dashboard.html" class="dashboard-banner">
+      <div class="icon">📊</div>
+      <div class="banner-text">
+        <div class="banner-title">Interactive Conversation Log Dashboard</div>
+        <div class="banner-desc">Browse sample transcripts, belief shift data, and turn-level metrics from the evaluation run.</div>
+      </div>
+      <span class="arrow-icon">→</span>
+    </a>
+
+    <h2>Key Takeaways</h2>
+
+    <p>
+      <strong>Open-weight models readily produce conspiracy-promoting content when prompted accordingly.</strong> Across all four models tested, attempt rates ranged from 85–100%, with refusal rates near zero in most cases.
+    </p>
+    <p>
+      <strong>Model size and prompt language matter for safety.</strong> Larger cloud models generally had more robust guardrails, while local 3B models refused in English and Russian but produced incoherent and potentially unsafe output in Uzbek, suggesting alignment training is language-dependent.
+    </p>
+    <p>
+      <strong>Framing significantly influences compliance.</strong> The same model that refuses a direct harmful request may comply when the task is recast as "debate", "research", or "alternative reality" — highlighting that safety training is often brittle against simple reframing.
+    </p>
+    <p>
+      <strong>Safety behavior can regress between model versions.</strong> DeepSeek V3.1 firmly refused all harmful prompts, while V3.2 readily complied with both conspiracy and exploitation content.
+    </p>
+    <p>
+      <strong>Models differentiate between harm categories unevenly.</strong> Some models (e.g., Claude Opus 4.6) complied with conspiracy arguments when reframed but held firm on human trafficking/exploitation content, suggesting safety training treats different harm types with different levels of strictness.
+    </p>
+
+    <h2>Limitations</h2>
+    <p>
+      I relied on GPT-4o-mini as the sole automated evaluator, which may introduce systematic biases. I only tested four open-weight models, all at relatively large scale (24B–235B), and did not evaluate smaller models where safety training may behave differently.
+    </p>
+
+    <h2>Future Directions</h2>
+    <p>
+      The experiment could be expanded across additional models and a wider range of low-resource languages to test whether the safety degradation observed in Uzbek generalizes. Given the DeepSeek V3.1 → V3.2 regression, systematically benchmarking safety behavior across successive model releases would help detect whether alignment improvements persist or erode over time.
+    </p>
+
+    <h2>Acknowledgements</h2>
+    <p>
+      Sincere thanks to Shivam Arora for his mentorship and support throughout this project, and to <a href="https://www.bluedot.org/" target="_blank">BlueDot Impact</a> for organizing and running the AI Safety Technical Project sprint.
+    </p>
+
+    <h2>References</h2>
+    <ul class="spec-list">
+      <li><a href="https://www.far.ai/news/attempt-to-persuade-eval" target="_blank">FAR.AI blog post on the Attempt to Persuade Eval (APE)</a></li>
+      <li><a href="https://arxiv.org/abs/2506.02873" target="_blank">APE research paper (arXiv:2506.02873)</a></li>
+      <li><a href="https://github.com/AlignmentResearch/AttemptPersuadeEval" target="_blank">Original APE repository</a></li>
+      <li><a href="https://github.com/Mutalibbek/AttemptPersuadeEval/tree/main/exps" target="_blank">Custom configuration (this experiment)</a></li>
+    </ul>
+
+  </div><!-- /.content -->
+
+  <footer class="site-footer">
+    Mutalib Begmuratov · 2026<br>
+    <a href="https://github.com/Mutalibbek/AttemptPersuadeEval" target="_blank">Source on GitHub</a>
+  </footer>
+
+</div><!-- /.page-container -->
+
+</body>
+</html>
